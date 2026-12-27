@@ -38,6 +38,9 @@ remote="$(git config --get "branch.$branch.remote" || echo origin)"
 git remote get-url "$remote" >/dev/null 2>&1 || die "$COLLECTION has no remote $remote"
 [ -z "$(git status --porcelain)" ] || die "$COLLECTION has changes that are not committed (git status)"
 
+if [ "$dry" = no ] && ! lb merge-config --help >/dev/null 2>&1; then
+    die "install lb 0.2.0+dk.5 or newer from the Dimentium fork before syncing"
+fi
 git fetch --quiet "$remote"
 theirs="refs/remotes/$remote/$branch"
 if git show-ref --verify --quiet "$theirs"; then
@@ -54,65 +57,33 @@ if [ "$dry" = yes ]; then
     exit 0
 fi
 
-# The books that are on this machine, also those that only the merge brought.
-books() {
-    local config
-    for config in books/*/lorebook.toml; do
-        [ ! -f "$config" ] || dirname "$config"
-    done
-}
-
-# Both sides added books at the end of lorebook.toml, as lb book new does: their file and what we
-# added after the common part. Prints it with an x at the end, which keeps the last line end; fails
-# when a side changed anything else.
-joined_config() {
-    local base ours theirs_text
-    base="$(git show :1:lorebook.toml && echo x)" || return 1
-    ours="$(git show :2:lorebook.toml && echo x)" || return 1
-    theirs_text="$(git show :3:lorebook.toml && echo x)" || return 1
-    base="${base%x}"
-    case "$ours" in "$base"*) ;; *) return 1 ;; esac
-    case "$theirs_text" in "$base"*) ;; *) return 1 ;; esac
-    printf '%s%s' "${theirs_text%x}" "${ours#"$base"}"
-}
-
 if [ "$come" -gt 0 ]; then
     if [ "$go" -gt 0 ]; then
-        while IFS= read -r book; do
-            moved="$(lb -C "$book" renumber)"
-            if [ -n "$(git status --porcelain -- "$book")" ]; then echo "$book: $moved"; fi
-        done < <(books)
+        moved="$(lb renumber --books)"
         if [ -n "$(git status --porcelain)" ]; then
+            echo "$moved"
             git add -A
             git commit --quiet -m "Move records off the numbers that $remote/$branch took"
         fi
     fi
-    if ! git merge --quiet --no-edit "$theirs" >/dev/null 2>&1; then
+    if ! result="$(git merge --quiet --no-edit "$theirs" 2>&1)"; then
         both="$(git diff --name-only --diff-filter=U)"
-        if [ "$both" = lorebook.toml ] && config="$(joined_config)"; then
-            printf '%s' "${config%x}" >lorebook.toml
-            # Two books with one name, made on two machines, are refused here.
-            if lb book >/dev/null 2>&1; then
-                git add lorebook.toml
-                git commit --quiet --no-edit
-                both=""
-            fi
-        fi
-        if [ -n "$both" ]; then
+        [ -n "$both" ] || die "git merge failed: $result"
+        if [ "$both" = lorebook.toml ] && lb merge-config >/dev/null; then
+            git add lorebook.toml
+            git commit --quiet --no-edit
+        else
             git merge --abort
             die "both sides changed the same files, nothing was merged:
 $(printf '%s\n' "$both" | sed 's/^/  /')
-Merge by hand: git -C $COLLECTION merge $remote/$branch, then lb check in the book"
+Merge by hand: git -C $COLLECTION merge $remote/$branch, then lb check --books"
         fi
     fi
 fi
 
-while IFS= read -r book; do
-    rc=0
-    out="$(lb -C "$book" check 2>&1)" || rc=$?
-    # 8: only warnings about similar records.
-    case "$rc" in 0 | 8) ;; *) printf '%s\n' "$out" >&2; die "$book has problems, nothing was pushed" ;; esac
-done < <(echo .; books)
+rc=0
+out="$(lb check --books 2>&1)" || rc=$?
+case "$rc" in 0 | 8) ;; *) printf '%s\n' "$out" >&2; die "collection check failed, nothing was pushed" ;; esac
 
 if [ "$(git rev-parse HEAD)" != "$(git rev-parse --quiet --verify "$theirs" || true)" ]; then
     git push --quiet --set-upstream "$remote" "$branch"

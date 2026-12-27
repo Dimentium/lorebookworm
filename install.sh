@@ -29,8 +29,8 @@ if ! command -v shasum >/dev/null && ! command -v sha256sum >/dev/null; then
     echo 'Missing shasum or sha256sum' >&2
     exit 1
 fi
-if ! lb move --help >/dev/null 2>&1; then
-    echo "$(lb --version) has no books: install the Dimentium fork, 0.2.0+dk.3 or newer (see README.md)" >&2
+if ! lb merge-config --help >/dev/null 2>&1; then
+    echo "$(lb --version) lacks collection commands: install the Dimentium fork, 0.2.0+dk.5 or newer (see README.md)" >&2
     exit 1
 fi
 

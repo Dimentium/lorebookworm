@@ -170,6 +170,26 @@ save 'twin of one'
 knowledge-sync >/dev/null || bad "the first twin"
 machine m2
 refused "two books with one name" "books/twin/lorebook.toml" knowledge-sync
+is "conflict aborted" "$(git status --porcelain)" ""
+
+# Only the configured books count. Check one outside books/ before publishing it.
+machine m1
+before="$(git rev-parse HEAD)"
+printf '\n[[include]]\nname = "other"\npath = "notes/other"\n' >>lorebook.toml
+save missing
+refused "missing include" "missing, not checked" knowledge-sync
+is "no push without the book" "$(git --git-dir="$work/remote.git" rev-parse main)" "$before"
+mkdir -p notes/other
+printf 'invalid = true\n' >notes/other/lorebook.toml
+save broken
+refused "broken include" "book other (notes/other)" knowledge-sync
+is "no push with a broken book" "$(git --git-dir="$work/remote.git" rev-parse main)" "$before"
+rm notes/other/lorebook.toml
+lb -C notes/other init >/dev/null
+mkdir -p books/unlisted
+printf 'invalid = true\n' >books/unlisted/lorebook.toml
+save fixed
+has "unlisted folder ignored" "$(knowledge-sync)" "pushed to origin/main"
 unset KNOWLEDGE
 
 # ---- install.sh
@@ -204,9 +224,10 @@ is "nothing is written over" "$(cat "$HOME/.codex/AGENTS.md")" "Other rules"
 yes_file "the rest is installed" "$HOME/.agents/skills/recall/SKILL.md"
 
 mkdir "$work/old"
-printf '#!/bin/sh\necho "lb 0.2.0+dk.2"\n[ "$1" != move ]\n' >"$work/old/lb"
+printf '#!/bin/sh\necho "lb 0.2.0+dk.4"\n[ "$1" != merge-config ]\n' >"$work/old/lb"
 chmod +x "$work/old/lb"
-refused "an old lb" "has no books" env PATH="$work/old:$PATH" "$repo/install.sh" pi
+refused "an old lb" "lacks collection commands" env PATH="$work/old:$PATH" "$repo/install.sh" pi
+refused "old lb before sync" "install lb 0.2.0+dk.5" env KNOWLEDGE="$work/m1" PATH="$work/old:$PATH" knowledge-sync
 cp -R "$repo" "$work/tree"
 rm -rf "$work/tree/.git"
 echo "gitdir: elsewhere" >"$work/tree/.git"

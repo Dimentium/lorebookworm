@@ -3,7 +3,7 @@
 Personal memory for coding agents: Pi, Claude Code, Codex CLI and GitHub Copilot CLI
 share the memory of a task and a collection of durable knowledge. The memory itself is
 kept by [the Dimentium fork of Lorebook](https://github.com/Dimentium/lorebook) (`lb`);
-this repository holds the skills, the shared rules, one script and the installer.
+this repository holds the skills, the shared rules, two scripts and the installer.
 
 | Where | What |
 | --- | --- |
@@ -16,13 +16,12 @@ The knowledge is not in this repository. Each collection is a Git repository of 
 
 ## Install
 
-Requires Bash, Git, `shasum` or `sha256sum`, and `lb` 0.2.0+dk.3 or newer. Since
-0.2.0+dk.4 several sessions can write to one collection at the same time. Install `lb`
+Requires Bash, Git, `shasum` or `sha256sum`, and `lb` 0.2.0+dk.5 or newer. Install `lb`
 with Cargo, or take a binary from
 [the releases](https://github.com/Dimentium/lorebook/releases):
 
 ```sh
-cargo install --locked --git https://github.com/Dimentium/lorebook --tag v0.2.0+dk.4 --root ~/.local lorebook
+cargo install --locked --git https://github.com/Dimentium/lorebook --tag v0.2.0+dk.5 --root ~/.local lorebook
 ```
 
 `~/.local/bin` must be in the `PATH` of the shell that the CLI uses. Then select one or
@@ -90,8 +89,12 @@ knowledge-sync -n   # what would come and go
 knowledge-sync      # fetch, move our new records off taken numbers, merge, check, push
 ```
 
-New books of both machines are kept. It stops, with nothing merged or pushed, when both
-machines changed the same record or made a book with the same name: that needs a decision.
+`lb renumber --books` resolves number collisions in the collection and its books in this
+checkout. If both machines appended different books, `lb merge-config` joins the additions
+when Git can verify the unresolved file (Git 2.34 or later with the default `ort` strategy).
+Other conflicts need a manual merge. Before a push, `lb check --books` checks the root
+and every direct include, even outside `books/`. A missing book or an error stops the push.
+Warnings alone do not.
 
 ## Tests
 
