@@ -1,0 +1,278 @@
+#!/bin/bash
+# Working memory of one task: TASK.local.md (the state now) and .task/ (a temporary Lorebook: the
+# journal log-NNNN and the conclusions d-NNNN). Both stand at the root of the worktree, outside git.
+# Works with bash 3.2 (macOS) and on Linux.
+set -euo pipefail
+
+ARCHIVE="${TASK_MEMORY_ARCHIVE:-$HOME/knowledge/.archive}"
+NOTE=TASK.local.md
+BOOK=.task
+# Hashes of the memory: when its distillation began, and as init made it.
+MARK=$BOOK/distilled
+BLANK=$BOOK/blank
+if command -v shasum >/dev/null 2>&1; then SHA="shasum -a 256"; else SHA=sha256sum; fi
+
+usage() {
+    cat <<'EOF'
+Usage: task-memory COMMAND
+
+  init TITLE [TEXT]              create TASK.local.md and .task/; what exists is kept as it is.
+                                 TEXT goes under "Identifiers in use" (the branch and its base)
+  status                         where the memory is, its last log entry, is it distilled
+  state                          one word: none, blank (nobody wrote into it), no, yes, changed
+  hash                           the hash of the memory: take it before you read it for /distill
+  distilled HASH                 mark the memory as distilled in the state that has this hash
+  close [NAME] [--undistilled]   move the memory to the archive; NAME is the branch by default,
+                                 with the time for main and master. A blank one is only removed
+  pending                        list the archives that are not distilled
+
+All but init and close also work inside an archived task. close does not remove the worktree.
+EOF
+}
+
+die() {
+    echo "task-memory: $*" >&2
+    exit 1
+}
+
+# The root of the checkout; the current folder outside git.
+checkout_root() {
+    git rev-parse --show-toplevel 2>/dev/null || pwd -P
+}
+
+# The nearest folder with a task book, not above the checkout; otherwise the root of the checkout.
+memory_root() {
+    local top dir
+    top="$(checkout_root)"
+    dir="$(pwd -P)"
+    while [ ! -d "$dir/$BOOK" ] && [ "$dir" != "$top" ] && [ "$dir" != / ]; do
+        dir="$(dirname "$dir")"
+    done
+    if [ -d "$dir/$BOOK" ]; then echo "$dir"; else echo "$top"; fi
+}
+
+need_memory() {
+    [ -f "$1/$NOTE" ] && [ -d "$1/$BOOK" ] || die "no complete task memory in $1 (needs $NOTE and $BOOK/)"
+}
+
+# ignore <checkout> <path> - keep a path at the root of the checkout out of git, locally.
+ignore() {
+    local file
+    git -C "$1" rev-parse --git-dir >/dev/null 2>&1 || return 0
+    if git -C "$1" check-ignore -q "$2"; then return 0; fi
+    file="$(cd "$1" && git rev-parse --path-format=absolute --git-path info/exclude)"
+    mkdir -p "$(dirname "$file")"
+    # The last line of the file may have no line end.
+    if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then echo >>"$file"; fi
+    echo "/$2" >>"$file"
+    git -C "$1" check-ignore -q "$2" || die "git does not ignore $2 in $1"
+}
+
+# The hash of the note and the whole book, without the marks.
+memory_hash() {
+    (
+        cd "$1"
+        find "$NOTE" "$BOOK" -type f ! -path "$MARK" ! -path "$BLANK" ! -name .DS_Store -print \
+            | LC_ALL=C sort | tr '\n' '\0' | xargs -0 $SHA | $SHA | cut -d ' ' -f 1
+    )
+}
+
+# none, blank (as init made it), no, yes, or changed (distilled, and then something was added).
+memory_state() {
+    local now
+    if [ ! -e "$1/$NOTE" ] && [ ! -e "$1/$BOOK" ]; then echo none; return 0; fi
+    need_memory "$1"
+    now="$(memory_hash "$1")"
+    if [ -f "$1/$MARK" ]; then
+        if [ "$(cat "$1/$MARK")" = "$now" ]; then echo yes; else echo changed; fi
+    elif [ -f "$1/$BLANK" ] && [ "$(cat "$1/$BLANK")" = "$now" ]; then
+        echo blank
+    else
+        echo no
+    fi
+}
+
+template() {
+    cat <<EOF
+# $1
+
+## Goal and scope
+
+## Plan
+
+## Rules given by the user in this task
+
+## Current decisions and constraints
+
+## Identifiers in use (merge request, runs, tasks, stands)
+${2:+
+$2
+}
+## Changed but not committed or not pushed
+
+## Open questions and what waits for another person
+
+## Next step
+EOF
+}
+
+cmd_init() {
+    local title="${1:-}" text="${2:-}" root new=yes
+    [ -n "$title" ] || die "init needs the title of the task"
+    root="$(checkout_root)"
+    if [ -e "$root/$NOTE" ] && [ -e "$root/$BOOK" ]; then
+        die "task memory exists in $root; nothing was changed"
+    fi
+    if [ -e "$root/$NOTE" ] || [ -e "$root/$BOOK" ]; then new=no; fi
+    ignore "$root" "$NOTE"
+    ignore "$root" "$BOOK/"
+    if [ -e "$root/$BOOK" ]; then
+        echo "kept     $root/$BOOK"
+    else
+        mkdir "$root/$BOOK"
+        lb -C "$root/$BOOK" init >/dev/null
+        cat >>"$root/$BOOK/lorebook.toml" <<'EOF'
+
+[kinds.log]
+folder = "logs"
+key = "log-{number:04}"
+skip_similar = true
+EOF
+        lb -C "$root/$BOOK" list >/dev/null
+        echo "created  $root/$BOOK"
+    fi
+    if [ -e "$root/$NOTE" ]; then
+        echo "kept     $root/$NOTE"
+    else
+        template "$title" "$text" >"$root/$NOTE"
+        echo "created  $root/$NOTE"
+    fi
+    if [ "$new" = yes ]; then memory_hash "$root" >"$root/$BLANK"; fi
+}
+
+cmd_status() {
+    local root state last
+    root="$(memory_root)"
+    state="$(memory_state "$root")"
+    if [ "$state" = none ]; then
+        echo "no task memory in $root"
+        return 0
+    fi
+    last="$(lb -C "$root/$BOOK" list --kind log)"
+    last="$(echo "$last" | grep '^log-' | tail -n 1 || true)"
+    echo "note       $root/$NOTE"
+    echo "book       $root/$BOOK"
+    echo "last log   ${last:-none}"
+    case "$state" in
+        blank) echo "distilled  nothing to distill yet" ;;
+        *) echo "distilled  $state" ;;
+    esac
+}
+
+cmd_state() {
+    memory_state "$(memory_root)"
+}
+
+cmd_hash() {
+    local root
+    root="$(memory_root)"
+    need_memory "$root"
+    memory_hash "$root"
+}
+
+cmd_distilled() {
+    local hash="${1:-}" root state
+    root="$(memory_root)"
+    need_memory "$root"
+    case "$hash" in
+        *[!0-9a-f]* | "") die "distilled needs the hash that task-memory hash gave before the memory was read" ;;
+    esac
+    [ "${#hash}" -eq 64 ] || die "$hash is not a hash of task-memory hash"
+    echo "$hash" >"$root/$MARK"
+    state="$(memory_state "$root")"
+    echo "distilled  $state  $root"
+    if [ "$state" = changed ]; then
+        echo "The memory was changed after that hash: something in it is not distilled yet."
+    fi
+}
+
+cmd_close() {
+    local name="" force=no root common project branch state dest part
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --undistilled) force=yes ;;
+            -*) die "unknown option $1" ;;
+            *) [ -z "$name" ] || die "close takes one name"; name="$1" ;;
+        esac
+        shift
+    done
+    root="$(memory_root)"
+    need_memory "$root"
+    case "$root/" in "$ARCHIVE"/*) die "$root is in the archive already" ;; esac
+
+    state="$(memory_state "$root")"
+    if [ "$state" = blank ]; then
+        rm -rf "${root:?}/$BOOK" "${root:?}/$NOTE"
+        echo "removed    the blank task memory of $root: nobody wrote into it"
+        return 0
+    fi
+    if [ "$state" != yes ] && [ "$force" = no ]; then
+        die "not distilled ($state). Distill first, or archive as it is: task-memory close --undistilled"
+    fi
+
+    branch="$(git -C "$root" symbolic-ref -q --short HEAD 2>/dev/null || true)"
+    if [ -z "$name" ]; then
+        case "$branch" in
+            "" | main | master) name="${branch:-detached}-$(date +%H%M%S)" ;;
+            *) name="$branch" ;;
+        esac
+    fi
+    name="$(echo "$name" | tr '/ ' '--')"
+    if common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
+        # <project>/.git, or <project>/.bare with the worktrees next to it.
+        project="${common%/.git}"
+        project="$(basename "${project%/.bare}")"
+    else
+        common="$root"
+        project="$(basename "$root")"
+    fi
+
+    dest="$ARCHIVE/$project/$(date +%F)-$name"
+    part="$dest.partial"
+    [ ! -e "$dest" ] || die "$dest exists; give another name"
+    rm -rf "$part"
+    mkdir -p "$part"
+    ignore "$(dirname "$ARCHIVE")" "$(basename "$ARCHIVE")/"
+    cp -Rp "$root/$NOTE" "$root/$BOOK" "$part/"
+    cmp "$root/$NOTE" "$part/$NOTE" && diff -r "$root/$BOOK" "$part/$BOOK" \
+        || die "the copy in $part differs; the task memory was not removed"
+    {
+        echo "repository  ${common%/.git}"
+        echo "worktree    $root"
+        echo "branch      ${branch:-none}"
+        echo "commit      $(git -C "$root" rev-parse -q --verify HEAD 2>/dev/null || echo none)"
+        echo "closed      $(date +%F)"
+    } >"$part/source"
+    mv "$part" "$dest"
+    rm -rf "${root:?}/$BOOK" "${root:?}/$NOTE"
+    echo "archived   $dest"
+    echo "distilled  $state"
+}
+
+cmd_pending() {
+    local book dir state
+    for book in "$ARCHIVE"/*/*/"$BOOK"; do
+        dir="$(dirname "$book")"
+        [ -d "$book" ] && [ "${dir%.partial}" = "$dir" ] || continue
+        state="$(memory_state "$dir")"
+        [ "$state" = yes ] || echo "$dir ($state)"
+    done
+}
+
+command="${1:-}"
+[ $# -eq 0 ] || shift
+case "$command" in
+    init | status | state | hash | distilled | close | pending) "cmd_$command" "$@" ;;
+    "" | -h | --help | help) usage ;;
+    *) usage >&2; die "unknown command $command" ;;
+esac

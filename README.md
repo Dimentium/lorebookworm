@@ -1,0 +1,86 @@
+# lorebook-keeper
+
+Personal memory for coding agents: Pi, Claude Code, Codex CLI and GitHub Copilot CLI
+share the memory of a task and a collection of durable knowledge. The memory itself is
+kept by [the Dimentium fork of Lorebook](https://github.com/Dimentium/lorebook) (`lb`);
+this repository holds the skills, the shared rules, one script and the installer.
+
+| Where | What |
+| --- | --- |
+| `TASK.local.md` at the root of a worktree | the state of the task now, read at the start of every session |
+| `.task/` next to it | a temporary Lorebook: the journal and the decisions of the task |
+| `~/knowledge/books/*` | durable knowledge, one book for each subject or project |
+| `~/knowledge/.archive/` | the memory of closed tasks, local to the machine |
+
+The knowledge is not in this repository. Each collection is a Git repository of its own.
+
+## Install
+
+Requires Bash, Git, `shasum` or `sha256sum`, and `lb` 0.2.0+dk.3 or newer. Install `lb`
+with Cargo, or take a binary from
+[the releases](https://github.com/Dimentium/lorebook/releases):
+
+```sh
+cargo install --locked --git https://github.com/Dimentium/lorebook --tag v0.2.0+dk.3 --root ~/.local lorebook
+```
+
+`~/.local/bin` must be in the `PATH` of the shell that the CLI uses. Then select one or
+more CLIs, from the main checkout of this repository:
+
+```sh
+./install.sh pi claude codex copilot  # or ./install.sh all
+```
+
+The installer links `task-memory` into `~/.local/bin`, the four skills into
+`~/.agents/skills`, and for each CLI the shared [memory rules](memory.md):
+
+| CLI | Rules | Also | Example |
+| --- | --- | --- | --- |
+| Pi | `~/.pi/agent/AGENTS.md` | `~/.pi/agent/prompts` | `/task` |
+| Claude Code | `~/.claude/rules/lorebook-keeper.md` | `~/.claude/skills` | `/task` |
+| Codex CLI | `~/.codex/AGENTS.md` | | `$task` |
+| GitHub Copilot CLI | `~/.copilot/copilot-instructions.md` | | `/task` |
+
+It leaves existing files alone and reports conflicts with a nonzero exit code. For an
+existing rules file, merge `memory.md` by hand; if it names the task skill already, the
+installer assumes that this is done. Without `~/knowledge` it makes an empty collection
+with the book `unsorted`. It does not install the CLIs or change their permissions.
+Restart the CLI after the installation. After `git pull`, run the installer again to add
+new links; changes of existing files are live at once.
+
+Claude Code also has a memory of its own. To use only this one, turn it off with
+`"autoMemoryEnabled": false` in `~/.claude/settings.json`.
+
+## Use
+
+- `task` resumes the current worktree's `TASK.local.md` and `.task/`. Create
+  them only on request or with approval. Close the task before removing a worktree.
+- `recall` searches the collection and the current task.
+- `distill` saves durable findings on request, each in the book it belongs to, and
+  commits only that run's changes in `~/knowledge`. No push. Sandboxed CLIs may ask for
+  write access there. An argument may be a focus, a file, a folder or `pending`.
+- `memory-review` proposes changes and waits for approval. Without an argument it looks
+  at the book of the project and at `unsorted`.
+
+For a read-only smoke test, run `/recall task memory` (`$recall task memory`
+in Codex) in a new session. Check `lb --version` in the CLI's shell if it fails.
+
+## Books
+
+```sh
+lb -C ~/knowledge book                                    # what belongs in each book, is it on this machine
+lb -C ~/knowledge book new infra --about "Machines, CI"   # a new one
+lb -C ~/knowledge move unsorted:d-0003 --to infra         # from one book to another
+```
+
+The root of the collection only includes the books and has no records of its own. To
+share a book with another machine, copy its folder and its `[[include]]` in
+`~/knowledge/lorebook.toml`. The `id` in the `lorebook.toml` of a book goes with every
+copy: two books with one name and two ids are different books. A book that is included
+and not on the machine is skipped with a note.
+
+## Tests
+
+```sh
+tests/run.sh   # in temporary folders; needs git and lb
+```
