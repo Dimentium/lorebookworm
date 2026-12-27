@@ -9,7 +9,8 @@ this repository holds the skills, the shared rules, two scripts and the installe
 | --- | --- |
 | `TASK.local.md` at the root of a worktree | the state of the task now, read at the start of every session |
 | `.task/` next to it | a temporary Lorebook: the journal and the decisions of the task |
-| `~/knowledge/books/*` | durable knowledge, one book for each subject or project |
+| `lorebook.toml` at the worktree root | optional project Lorebook, read in place under the project's rules |
+| `~/knowledge/books/*` | durable personal knowledge, one book for each subject or project |
 | `~/knowledge/.archive/` | the memory of closed tasks, local to the machine |
 
 The knowledge is not in this repository. Each collection is a Git repository of its own.
@@ -55,16 +56,32 @@ Claude Code also has a memory of its own. To use only this one, turn it off with
 
 - `task` resumes the current worktree's `TASK.local.md` and `.task/`. Create
   them only on request or with approval. Close the task before removing a worktree.
-- `recall` searches the collection and the current task.
+- `recall` searches the current task, the project Lorebook if present and the personal
+  collection. A key such as `d-0001` can mean a different thing in each source.
 - `distill` saves durable findings on request, each in the book it belongs to, and
   commits only that run's changes in `~/knowledge`. No push. Sandboxed CLIs may ask for
   write access there. An argument may be a focus, the name of a task in another worktree,
-  a file, a folder or `pending`.
+  a file, a folder, `.lorebook` or `pending`.
 - `memory-review` proposes changes and waits for approval. Without an argument it looks
   at the book of the project and at `unsorted`.
 
 For a read-only smoke test, run `/recall task memory` (`$recall task memory`
 in Codex) in a new session. Check `lb --version` in the CLI's shell if it fails.
+
+## Projects with their own Lorebook
+
+From any directory in the worktree:
+
+- `/recall input timing` looks for relevant records in all three sources.
+- `/distill` considers the conversation and task memory. It uses project records as
+  context, not as items to import. An empty session without task memory saves nothing.
+- `/distill .lorebook` considers only the project's active records, including lessons.
+  It saves new findings useful elsewhere, not a copy of the book. For example, keep a
+  game's key bindings in the project and share a verified engine limitation. This mode
+  needs no task memory and does not mark a task as distilled.
+
+Both skills read the project book through `lb` at the worktree root, including when
+CM owns it. They do not write to it or link it into `~/knowledge`.
 
 ## Books
 

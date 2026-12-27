@@ -6,9 +6,9 @@ the worktree root. Keep them up to date without asking. If missing, offer to
 create task memory once, even for a small task. Create it only with approval.
 
 At the start of a new substantive task or investigation, use `recall`
-(`~/.agents/skills/recall/SKILL.md`) to search `~/knowledge`. Do not repeat
-the search for every message. This is the user's personal collection. If the
-project has its own `lb`, follow its rules separately.
+(`~/.agents/skills/recall/SKILL.md`) to search the current task, the project's
+own Lorebook if present, and `~/knowledge`. Do not repeat the search for every
+message. Respect the project's rules. Its book is read-only for these skills.
 
 Use the skills at `~/.agents/skills/<name>/SKILL.md` even if they are not
 listed by the CLI. An explicit skill request such as `$distill` in Codex is
