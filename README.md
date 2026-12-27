@@ -97,3 +97,7 @@ machines changed the same record or made a book with the same name: that needs a
 ```sh
 tests/run.sh   # in temporary folders; needs git, jq and lb
 ```
+
+## License
+
+[MIT](LICENSE)
