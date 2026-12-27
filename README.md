@@ -16,12 +16,13 @@ The knowledge is not in this repository. Each collection is a Git repository of 
 
 ## Install
 
-Requires Bash, Git, `shasum` or `sha256sum`, and `lb` 0.2.0+dk.3 or newer. Install `lb`
+Requires Bash, Git, `shasum` or `sha256sum`, and `lb` 0.2.0+dk.3 or newer. Since
+0.2.0+dk.4 several sessions can write to one collection at the same time. Install `lb`
 with Cargo, or take a binary from
 [the releases](https://github.com/Dimentium/lorebook/releases):
 
 ```sh
-cargo install --locked --git https://github.com/Dimentium/lorebook --tag v0.2.0+dk.3 --root ~/.local lorebook
+cargo install --locked --git https://github.com/Dimentium/lorebook --tag v0.2.0+dk.4 --root ~/.local lorebook
 ```
 
 `~/.local/bin` must be in the `PATH` of the shell that the CLI uses. Then select one or
