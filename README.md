@@ -1,4 +1,4 @@
-# lorebook-keeper
+# lorebookworm
 
 Personal memory for coding agents: Pi, Claude Code, Codex CLI and GitHub Copilot CLI
 share the memory of a task and a collection of durable knowledge. The memory itself is
@@ -37,7 +37,7 @@ The installer links `task-memory` and `knowledge-sync` into `~/.local/bin`, the 
 | CLI | Rules | Also | Example |
 | --- | --- | --- | --- |
 | Pi | `~/.pi/agent/AGENTS.md` | `~/.pi/agent/prompts` | `/task` |
-| Claude Code | `~/.claude/rules/lorebook-keeper.md` | `~/.claude/skills` | `/task` |
+| Claude Code | `~/.claude/rules/lorebookworm.md` | `~/.claude/skills` | `/task` |
 | Codex CLI | `~/.codex/AGENTS.md` | | `$task` |
 | GitHub Copilot CLI | `~/.copilot/copilot-instructions.md` | | `/task` |
 

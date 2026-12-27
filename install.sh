@@ -67,7 +67,7 @@ for cli in "$@"; do
     case "$cli" in
         pi) rules="$HOME/.pi/agent/AGENTS.md" ;;
         # A file of its own: the CLAUDE.md of the user stays as it is.
-        claude) rules="$HOME/.claude/rules/lorebook-keeper.md" ;;
+        claude) rules="$HOME/.claude/rules/lorebookworm.md" ;;
         codex) rules="$HOME/.codex/AGENTS.md" ;;
         copilot) rules="$HOME/.copilot/copilot-instructions.md" ;;
     esac

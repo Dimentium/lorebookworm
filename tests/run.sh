@@ -202,7 +202,7 @@ refused "an unknown CLI" "Usage" "$repo/install.sh" pi other
 out="$("$repo/install.sh" all 2>&1)" || bad "install all: $out"
 for place in .local/bin/task-memory .local/bin/knowledge-sync .agents/skills/task/SKILL.md .agents/skills/recall/SKILL.md \
     .agents/skills/distill/SKILL.md .agents/skills/memory-review/SKILL.md .claude/skills/task/SKILL.md \
-    .claude/rules/lorebook-keeper.md .codex/AGENTS.md .copilot/copilot-instructions.md \
+    .claude/rules/lorebookworm.md .codex/AGENTS.md .copilot/copilot-instructions.md \
     .pi/agent/AGENTS.md .pi/agent/prompts/distill.md knowledge/books/unsorted/lorebook.toml; do
     yes_file "installed" "$HOME/$place"
 done
