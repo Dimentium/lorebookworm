@@ -31,7 +31,7 @@ more CLIs, from the main checkout of this repository:
 ./install.sh pi claude codex copilot  # or ./install.sh all
 ```
 
-The installer links `task-memory` into `~/.local/bin`, the four skills into
+The installer links `task-memory` and `knowledge-sync` into `~/.local/bin`, the four skills into
 `~/.agents/skills`, and for each CLI the shared [memory rules](memory.md):
 
 | CLI | Rules | Also | Example |
@@ -58,7 +58,8 @@ Claude Code also has a memory of its own. To use only this one, turn it off with
 - `recall` searches the collection and the current task.
 - `distill` saves durable findings on request, each in the book it belongs to, and
   commits only that run's changes in `~/knowledge`. No push. Sandboxed CLIs may ask for
-  write access there. An argument may be a focus, a file, a folder or `pending`.
+  write access there. An argument may be a focus, the name of a task in another worktree,
+  a file, a folder or `pending`.
 - `memory-review` proposes changes and waits for approval. Without an argument it looks
   at the book of the project and at `unsorted`.
 
@@ -79,8 +80,20 @@ share a book with another machine, copy its folder and its `[[include]]` in
 copy: two books with one name and two ids are different books. A book that is included
 and not on the machine is skipped with a note.
 
+## One collection on several machines
+
+Give `~/knowledge` a private remote and clone it on the other machine. Then, on request:
+
+```sh
+knowledge-sync -n   # what would come and go
+knowledge-sync      # fetch, move our new records off taken numbers, merge, check, push
+```
+
+New books of both machines are kept. It stops, with nothing merged or pushed, when both
+machines changed the same record or made a book with the same name: that needs a decision.
+
 ## Tests
 
 ```sh
-tests/run.sh   # in temporary folders; needs git and lb
+tests/run.sh   # in temporary folders; needs git, jq and lb
 ```

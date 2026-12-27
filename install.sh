@@ -49,7 +49,9 @@ link() {
     echo "Linked $dest"
 }
 
-link "$root/bin/task-memory" "$HOME/.local/bin/task-memory"
+for script in task-memory knowledge-sync; do
+    link "$root/bin/$script" "$HOME/.local/bin/$script"
+done
 case ":$PATH:" in
     *":$HOME/.local/bin:"*) ;;
     *) echo "Note: $HOME/.local/bin is not in the PATH of this shell; the CLIs need it" >&2 ;;

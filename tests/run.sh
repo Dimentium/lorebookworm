@@ -106,6 +106,72 @@ log "$PWD" Something
 task-memory close --undistilled >/dev/null
 yes_file "the project of a bare layout" "$HOME/knowledge/.archive/bare/$(date +%F)-three/TASK.local.md"
 
+# ---- knowledge-sync
+
+export HOME="$work/sync"
+mkdir -p "$HOME"
+git init -q --bare "$work/remote.git"
+machine() { export KNOWLEDGE="$work/$1"; cd "$KNOWLEDGE" || exit 1; }
+save() { git add -A && git commit -q -m "$1"; }
+mkdir "$work/m1"
+machine m1
+refused "no collection" "has no lorebook.toml" knowledge-sync
+git init -q
+lb init >/dev/null
+lb book new shared --about Shared >/dev/null
+lb -C books/shared add --title First --text 'The first one.' >/dev/null
+refused "no remote" "has no remote origin" knowledge-sync
+git remote add origin "$work/remote.git"
+refused "not committed" "not committed" knowledge-sync
+save start
+has "the first push" "$(knowledge-sync)" "pushed to origin/main"
+has "nothing to do" "$(knowledge-sync)" "0 commits to take, 0 to give"
+git clone -q "$work/remote.git" "$work/m2"
+
+machine m1
+lb -C books/shared add --title 'From one' --text 'Alpha says it.' >/dev/null
+lb book new one --about One >/dev/null
+lb -C books/one add --title 'Only here' --text 'A record of a new book.' >/dev/null
+save one
+knowledge-sync >/dev/null || bad "machine one"
+machine m2
+lb -C books/shared add --title 'From two' --text 'Beta wants another thing.' >/dev/null
+lb -C books/shared add --title 'Two again' --text 'It follows from d-0002.' --why d-0002 >/dev/null
+lb book new two --about Two >/dev/null
+save two
+has "a dry run" "$(knowledge-sync -n)" "< "
+is "changes nothing" "$(git log -1 --format=%s)" two
+out="$(knowledge-sync 2>&1)" || bad "machine two: $out"
+has "our record moves" "$out" "d-0002 → d-0004"
+is "the other keeps its number" "$(lb show shared:d-0002 --json | jq -r .record.title)" "From one"
+is "links follow" "$(lb show shared:d-0003 --json | jq -r '.record.why[0]')" d-0004
+is "both new books are there" "$(lb book --json | jq -r 'map(.name) | sort | join(" ")')" "one shared two"
+machine m1
+knowledge-sync >/dev/null || bad "back on machine one"
+is "both machines are in step" "$(git rev-parse HEAD)" "$(git -C "$work/m2" rev-parse HEAD)"
+
+edit_first() {
+    lb -C books/shared edit d-0001 --base "$(lb show shared:d-0001 --json | jq -r .record.version)" --text "$1" >/dev/null
+    save "$1"
+}
+edit_first 'One says this.'
+knowledge-sync >/dev/null || bad "an edit"
+machine m2
+edit_first 'Two says that.'
+refused "one record changed twice" "books/shared/.lorebook/decisions/d-0001.md" knowledge-sync
+is "it is as before" "$(git status --porcelain)$(git log -1 --format=%s)" 'Two says that.'
+git reset -q --hard origin/main
+knowledge-sync >/dev/null || bad "in step again"
+lb book new twin --about 'Made here' >/dev/null
+save 'twin of two'
+machine m1
+lb book new twin --about 'Made there' >/dev/null
+save 'twin of one'
+knowledge-sync >/dev/null || bad "the first twin"
+machine m2
+refused "two books with one name" "books/twin/lorebook.toml" knowledge-sync
+unset KNOWLEDGE
+
 # ---- install.sh
 
 export HOME="$work/new"
@@ -114,7 +180,7 @@ echo "My rules" >"$HOME/.claude/CLAUDE.md"
 cd "$work" || exit 1
 refused "an unknown CLI" "Usage" "$repo/install.sh" pi other
 out="$("$repo/install.sh" all 2>&1)" || bad "install all: $out"
-for place in .local/bin/task-memory .agents/skills/task/SKILL.md .agents/skills/recall/SKILL.md \
+for place in .local/bin/task-memory .local/bin/knowledge-sync .agents/skills/task/SKILL.md .agents/skills/recall/SKILL.md \
     .agents/skills/distill/SKILL.md .agents/skills/memory-review/SKILL.md .claude/skills/task/SKILL.md \
     .claude/rules/lorebook-keeper.md .codex/AGENTS.md .copilot/copilot-instructions.md \
     .pi/agent/AGENTS.md .pi/agent/prompts/distill.md knowledge/books/unsorted/lorebook.toml; do
