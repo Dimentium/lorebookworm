@@ -17,16 +17,22 @@ The knowledge is not in this repository. Each collection is a Git repository of 
 
 ## Install
 
-Requires Bash, Git, `shasum` or `sha256sum`, and `lb` 0.2.0+dk.5 or newer. Install `lb`
-with Cargo, or take a binary from
-[the releases](https://github.com/Dimentium/lorebook/releases):
+Requires Bash, Git, `shasum` or `sha256sum`, and `lb` 0.2.1+dk.2 or newer. Install `lb`
+with [mise](https://mise.jdx.dev) or with Cargo:
 
 ```sh
-cargo install --locked --git https://github.com/Dimentium/lorebook --tag v0.2.0+dk.5 --root ~/.local lorebook
+mise use -g --pin github:Dimentium/lorebook@0.2.1+dk.2
+# or
+cargo install --locked --git https://github.com/Dimentium/lorebook --tag v0.2.1+dk.2 --root ~/.local lorebook
 ```
 
-`~/.local/bin` must be in the `PATH` of the shell that the CLI uses. Then select one or
-more CLIs, from the main checkout of this repository:
+The shell that the CLI uses needs a `PATH` that stays the same after an update:
+`~/.local/bin` for the scripts and for `lb` from Cargo, and the shims of mise
+(`~/.local/share/mise/shims` by default) for `lb` from mise. Do not add the folder of one
+version. Keep one `lb`: `command -v lb` shows which one is used, and an older copy earlier
+in the `PATH` hides the new one. The installer checks that `lb` has the needed commands.
+
+Then select one or more CLIs, from the main checkout of this repository:
 
 ```sh
 ./install.sh pi claude codex copilot  # or ./install.sh all
@@ -83,6 +89,43 @@ From any directory in the worktree:
 Both skills read the project book through `lb` at the worktree root, including when
 CM owns it. They do not write to it or link it into `~/knowledge`.
 
+## Projects with several release lines
+
+This is optional. An ordinary project needs no settings, and nothing changes for it.
+
+`task-memory context` prints the project, the branch and the release line if it is known:
+
+- **Project**: the origin as `host/path`, with an explicit port and without user, password,
+  query or fragment, so every clone and worktree gives the same name. A relative folder is
+  resolved from the primary checkout. Without an origin, or with one that is missing there or
+  cannot be read safely, it is the path of the repository. All lines of a project share one
+  book.
+- **Release line**: the local setting `git config branch.NAME.wtReleaseLine LINE` of the
+  current branch, made by hand or by a worktree tool. Without it, the current branch itself
+  is the line if it matches the regular expression in `git config wt.linePattern`. The name
+  of a task branch is never used to guess. `main` and `master` count, as the setting or as
+  the current branch, only if another local or `origin` branch matches the expression. A
+  line can also stand in the task note.
+
+The archive of a closed task keeps them in its file `source`. What is unknown is left out.
+
+A record can have these fields, only where the release matters:
+
+| Field | Meaning |
+| --- | --- |
+| `verified_on` | the finding was checked on this line: evidence, not a limit |
+| `applies_to` | the user or the source limits the record to this line |
+| `family` | a family of lines that the user or the project names |
+
+```sh
+lb -C ~/knowledge/books/shop add --title '...' --text '...' --extra verified_on=release_2
+lb -C ~/knowledge context --query 'seat timeout' --prefer-extra verified_on=release_2 --prefer-extra applies_to=release_2
+```
+
+`recall` puts records of the relevant line first and hides nothing. Outside a repository it
+does so for a line that you name. `distill` does not replace or widen a record of one line
+with a finding of another, and adds no `verified_on` outside the `applies_to` of a record.
+
 ## Books
 
 ```sh
@@ -116,7 +159,7 @@ Warnings alone do not.
 ## Tests
 
 ```sh
-tests/run.sh   # in temporary folders; needs git, jq and lb
+tests/run.sh   # in temporary folders with a home of their own, also from a worktree; needs git, jq and lb
 ```
 
 ## License

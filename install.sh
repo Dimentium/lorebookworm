@@ -29,8 +29,14 @@ if ! command -v shasum >/dev/null && ! command -v sha256sum >/dev/null; then
     echo 'Missing shasum or sha256sum' >&2
     exit 1
 fi
-if ! lb merge-config --help >/dev/null 2>&1; then
-    echo "$(lb --version) lacks collection commands: install the Dimentium fork, 0.2.0+dk.5 or newer (see README.md)" >&2
+missing=""
+lb merge-config --help >/dev/null 2>&1 || missing="merge-config"
+case "$(lb context --help 2>&1 || true)" in
+    *--prefer-extra*) ;;
+    *) missing="${missing:+$missing and }context --prefer-extra" ;;
+esac
+if [ -n "$missing" ]; then
+    echo "$(command -v lb), $(lb --version), lacks $missing: install the Dimentium fork, 0.2.1+dk.2 or newer (see README.md)" >&2
     exit 1
 fi
 

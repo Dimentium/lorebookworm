@@ -15,9 +15,10 @@ The script `task-memory` is in the `PATH`. ROOT is the root of the worktree. Rea
 
 ## Start, resume, after compaction
 
-1. Run `task-memory status`. If there is no memory, offer once to create it, however small the task is. Create it only after a yes: `task-memory init 'Title'`, then fill in what is known and add the first log entry. After a no, do not ask again in this task. If there is a memory and nobody wrote into it yet (`wt new` makes it), fill it in without asking.
+1. Run `task-memory status`. If there is no memory, offer once to create it, however small the task is. Create it only after a yes: `task-memory init 'Title' "$(task-memory context)"`, then fill in what is known and add the first log entry. After a no, do not ask again in this task. If there is a memory and nobody wrote into it yet (`wt new` makes it), fill it in without asking.
 2. Read `TASK.local.md` in full and the last log entry (`lb -C ROOT/.task show log-NNNN --full`). Read the records that the note names for the current step.
 3. Compare with `git status` and the branch. If something differs, go further back in the log and correct the note.
+   `task-memory context` names the project and the branch, and a release line only if Git settings name one. No line is normal: do not ask for one and do not guess it from names. Keep a line that the user or the project states in the note, with its source. If the note and Git name different lines, write both down as open and rely on neither.
 4. For substantive work, recall the topic as the `recall` skill says.
 
 ## While working
@@ -51,4 +52,4 @@ Memory of another worktree (`git worktree list`): read it only when the user ask
 
 ## Closing
 
-Only when the user asks. Bring the note up to date. A task of `wt` is closed with `wt done`, which archives the memory and removes the worktree. Otherwise run `task-memory close`: it moves the memory to `~/knowledge/.archive/`. If it says that the memory is not distilled, tell the user and offer `/distill`; use `--undistilled` only if the user chooses to close without it. Never remove a worktree before its memory is closed: git deletes these files without a warning.
+Only when the user asks. Bring the note up to date. A task of `wt` is closed with `wt done`, which archives the memory and removes the worktree. Otherwise run `task-memory close`: it moves the memory to `~/knowledge/.archive/`. If it says that the memory is not distilled, tell the user and offer `/distill`; use `--undistilled` only if the user chooses to close without it. The archive keeps the project, the branch and a known release line in its file `source`. Never remove a worktree before its memory is closed: git deletes these files without a warning.

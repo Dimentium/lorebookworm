@@ -25,6 +25,8 @@ Usage: task-memory COMMAND
   close [NAME] [--undistilled]   move the memory to the archive; NAME is the branch by default,
                                  with the time for main and master. A blank one is only removed
   pending                        list the archives that are not distilled
+  context                        the project, the branch and the release line if Git names one, as
+                                 lines for TEXT; nothing outside git
 
 All but init and close also work inside an archived task. close does not remove the worktree.
 EOF
@@ -116,10 +118,99 @@ $2
 EOF
 }
 
+# origin_of <checkout> - the origin as host/path: the same for ssh and https, with an explicit port,
+# without the user, the password, the query and the fragment. A folder stays a path, and a relative one
+# is resolved from the primary checkout. Nothing without an origin, and nothing for one that is not
+# clear: a part of it could be a password.
+origin_of() {
+    local url host path common scheme="" open=""
+    url="$(git -C "$1" remote get-url origin 2>/dev/null || true)"
+    case "$url" in
+        *://*)
+            scheme="$(echo "${url%%://*}" | tr '[:upper:]' '[:lower:]')"
+            url="${url#*://}"
+            # An @ after the first / can be the end of a password with a / in it.
+            case "${url#*/}" in *@*) return 0 ;; esac
+            url="${url%%[?#]*}"
+            host="${url%%/*}"
+            path="${url#"$host"}"
+            host="${host##*@}"
+            # A port has only digits; anything else is the start of a password with a / ? or #.
+            case "${host##*]}" in *:*[!0-9]*) return 0 ;; esac
+            host="${host%:}"
+            ;;
+        *)
+            case "$url" in "") return 0 ;; /*) echo "$url"; return 0 ;; esac
+            if [[ "${url%%/*}" != *:* ]]; then
+                # The same relative path in two places is two folders. Without a primary checkout,
+                # or without the folder, it names nothing.
+                common="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)"
+                [ "${common%/.git}" != "$common" ] || return 0
+                (cd "${common%/.git}" && cd "./$url" && pwd -P) 2>/dev/null || true
+                return 0
+            fi
+            # HELPER::ADDRESS has a form of its own.
+            if [[ "$url" =~ ^[A-Za-z0-9]+:: ]]; then return 0; fi
+            # [user@]host:path, [user@][ipv6]:path or [[user@]host:port]:path. An @ after the first
+            # colon can be the end of a password.
+            case "${url#*:}" in *@*) return 0 ;; esac
+            url="${url%%[?#]*}"
+            case "$url" in \[*) open="["; url="${url#?}" ;; esac
+            case "${url%%:*}" in *@*) url="${url#*@}" ;; esac
+            url="$open$url"
+            case "$url" in
+                \[*]:*)
+                    host="${url%%]*}"
+                    host="${host#?}"
+                    path="${url#*]:}"
+                    case "$host" in *:*:*) host="[$host]" ;; esac
+                    ;;
+                *) host="${url%%:*}"; path="${url#*:}" ;;
+            esac
+            ;;
+    esac
+    while [ "${path#/}" != "$path" ]; do path="${path#/}"; done
+    [ -n "$path" ] || return 0
+    host="$(echo "$host" | tr '[:upper:]' '[:lower:]')"
+    if [ "$scheme" = file ]; then
+        case "$host" in "" | localhost) echo "/$path"; return 0 ;; esac
+    fi
+    path="${path%/}"
+    echo "$host/${path%.git}"
+}
+
+# has_release_branch <checkout> <pattern> - is there a release branch, other than main and master?
+has_release_branch() {
+    {
+        git -C "$1" for-each-ref --format='%(refname:lstrip=2)' refs/heads
+        git -C "$1" for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin
+    } | grep -vxE 'HEAD|main|master' | grep -E -- "$2" >/dev/null
+}
+
+# release_line <checkout> <branch> - the release line that the settings of Git name, or nothing. The
+# name of a task branch is no evidence. main and master are lines only next to release branches, both
+# as a setting and as the current branch.
+release_line() {
+    local line pattern
+    [ -n "$2" ] || return 0
+    pattern="$(git -C "$1" config --get wt.linePattern || true)"
+    line="$(git -C "$1" config --get "branch.$2.wtReleaseLine" || true)"
+    line="${line#origin/}"
+    if [ -z "$line" ] && [ -n "$pattern" ] && echo "$2" | grep -E -- "$pattern" >/dev/null; then line="$2"; fi
+    case "$line" in
+        "") return 0 ;;
+        main | master) [ -n "$pattern" ] && has_release_branch "$1" "$pattern" || return 0 ;;
+    esac
+    echo "$line"
+}
+
 cmd_init() {
-    local title="${1:-}" text="${2:-}" root new=yes
+    local title="${1:-}" text="${2:-}" root path new=yes
     [ -n "$title" ] || die "init needs the title of the task"
     root="$(checkout_root)"
+    for path in "$root/$NOTE" "$root/$BOOK"; do
+        if [ -L "$path" ] && [ ! -e "$path" ]; then die "$path is a link to nothing; nothing was changed"; fi
+    done
     if [ -e "$root/$NOTE" ] && [ -e "$root/$BOOK" ]; then
         die "task memory exists in $root; nothing was changed"
     fi
@@ -197,7 +288,7 @@ cmd_distilled() {
 }
 
 cmd_close() {
-    local name="" force=no root common project branch state dest part
+    local name="" force=no root common project branch state dest part origin line
     while [ $# -gt 0 ]; do
         case "$1" in
             --undistilled) force=yes ;;
@@ -237,6 +328,9 @@ cmd_close() {
         project="$(basename "$root")"
     fi
 
+    origin="$(origin_of "$root")"
+    line="$(release_line "$root" "$branch")"
+
     dest="$ARCHIVE/$project/$(date +%F)-$name"
     part="$dest.partial"
     [ ! -e "$dest" ] || die "$dest exists; give another name"
@@ -250,6 +344,10 @@ cmd_close() {
         echo "repository  ${common%/.git}"
         echo "worktree    $root"
         echo "branch      ${branch:-none}"
+        # These are left out when they are unknown: a branch can have the name none.
+        [ -z "$branch" ] || echo "ref         refs/heads/$branch"
+        [ -z "$origin" ] || echo "origin      $origin"
+        [ -z "$line" ] || echo "line        $line"
         echo "commit      $(git -C "$root" rev-parse -q --verify HEAD 2>/dev/null || echo none)"
         echo "closed      $(date +%F)"
     } >"$part/source"
@@ -269,10 +367,54 @@ cmd_pending() {
     done
 }
 
+# from_source <archive> <field> - a field that close wrote; nothing if it is not there.
+from_source() {
+    sed -n "s/^$2  *//p" "$1/source"
+}
+
+# is_archive <folder> - a memory that close moved. A checkout can have a file source of its own.
+is_archive() {
+    local top
+    top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null || true)"
+    if [ -n "$top" ] && [ "$1" -ef "$top" ]; then return 1; fi
+    [ -d "$1/$BOOK" ] && [ -f "$1/source" ] && grep -q '^closed  ' "$1/source"
+}
+
+cmd_context() {
+    local root project branch line
+    root="$(memory_root)"
+    if is_archive "$root"; then
+        project="$(from_source "$root" origin)"
+        [ -n "$project" ] || project="$(from_source "$root" repository)"
+        branch="$(from_source "$root" ref)"
+        branch="${branch#refs/heads/}"
+        if [ -z "$branch" ]; then
+            # Older archives have only this field, and none there can mean a detached HEAD.
+            branch="$(from_source "$root" branch)"
+            [ "$branch" != none ] || branch=""
+        fi
+        line="$(from_source "$root" line)"
+    else
+        # A copied memory below the root of a checkout is not of that checkout.
+        [ "$root" = "$(checkout_root)" ] || return 0
+        git -C "$root" rev-parse --git-dir >/dev/null 2>&1 || return 0
+        project="$(origin_of "$root")"
+        if [ -z "$project" ]; then
+            project="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)"
+            project="${project%/.git}"
+        fi
+        branch="$(git -C "$root" symbolic-ref -q --short HEAD || true)"
+        line="$(release_line "$root" "$branch")"
+    fi
+    echo "- Project: \`$project\`"
+    [ -z "$branch" ] || echo "- Branch: \`$branch\`"
+    [ -z "$line" ] || echo "- Release line: \`$line\`"
+}
+
 command="${1:-}"
 [ $# -eq 0 ] || shift
 case "$command" in
-    init | status | state | hash | distilled | close | pending) "cmd_$command" "$@" ;;
+    init | status | state | hash | distilled | close | pending | context) "cmd_$command" "$@" ;;
     "" | -h | --help | help) usage ;;
     *) usage >&2; die "unknown command $command" ;;
 esac
