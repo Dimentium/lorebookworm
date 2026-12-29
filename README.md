@@ -67,7 +67,11 @@ Claude Code also has a memory of its own. To use only this one, turn it off with
 - `distill` saves durable findings on request, each in the book it belongs to, and
   commits only that run's changes in `~/knowledge`. No push. Sandboxed CLIs may ask for
   write access there. An argument may be a focus, the name of a task in another worktree,
-  a file, a folder, `.lorebook` or `pending`.
+  a file, a folder, `.lorebook`, `pending` or `all`.
+  `/distill all` imports old notes for **this project only** in one pass. To enable it, name a trusted,
+  read-only `/distill all` inventory command in your global agent instructions. Run from the worktree root,
+  it must print a JSON array of absolute paths to this project's notes. Without that setting the skill stops.
+  It never scans all projects or includes the current conversation. Use `./all` for a path named `all`.
 - `memory-review` proposes changes and waits for approval. Without an argument it looks
   at the book of the project and at `unsorted`.
 
